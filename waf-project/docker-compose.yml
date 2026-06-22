@@ -1,0 +1,67 @@
+version: "3.8"
+
+services:
+
+  waf:
+    build: ./waf
+    container_name: waf
+    environment:
+      - TZ=Asia/Kuala_Lumpur
+    ports:
+      - "8080:80"
+    volumes:
+      - ./waf/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf
+      - ./waf/lua:/usr/local/openresty/nginx/lua
+      - ./logs:/usr/local/openresty/nginx/logs
+      - ./ml/model:/app/model:ro
+    networks:
+      - waf-net
+    depends_on:
+      - juiceshop
+      - redis
+      - ml-service
+
+  juiceshop:
+    image: bkimminich/juice-shop:latest
+    container_name: juiceshop
+    networks:
+      - waf-net
+
+  redis:
+    image: redis:alpine
+    container_name: redis
+    ports:
+      - "6380:6379"
+    networks:
+      - waf-net
+
+  ml-service:
+    build:
+      context: ./ml
+      dockerfile: Dockerfile
+    container_name: ml-service
+    volumes:
+      - ./ml:/app
+    networks:
+      - waf-net
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: dashboard
+    ports:
+      - "8081:8081"
+    volumes:
+      - ./dashboard:/app
+      - ./logs:/app/logs:ro
+    networks:
+      - waf-net
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+networks:
+  waf-net:
+    driver: bridge

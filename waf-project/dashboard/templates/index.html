@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WAF Admin Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    /* ── Reset & base ────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 14px;
+      min-height: 100vh;
+    }
+
+    /* ── Header ─────────────────────────────────────────────────────────── */
+    header {
+      background: #1e293b;
+      border-bottom: 1px solid #334155;
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    header img {
+      height: 44px;
+      width: auto;
+    }
+
+    header h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: #f1f5f9;
+      letter-spacing: 0.3px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .updated-at {
+      font-size: 12px;
+      color: #64748b;
+    }
+
+    /* ── WAF mode badge + toggle ─────────────────────────────────────────── */
+    .mode-section {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .mode-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    .mode-badge.logging {
+      background: #1e3a2a;
+      color: #4ade80;
+      border: 1px solid #166534;
+    }
+
+    .mode-badge.blocking {
+      background: #3b1a1a;
+      color: #f87171;
+      border: 1px solid #7f1d1d;
+    }
+
+    .mode-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .mode-badge.logging  .mode-dot { background: #4ade80; }
+    .mode-badge.blocking .mode-dot { background: #f87171; }
+
+    .btn-toggle {
+      background: #3b82f6;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .btn-toggle:hover { background: #2563eb; }
+
+    /* ── Main content ────────────────────────────────────────────────────── */
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* ── Stat cards ──────────────────────────────────────────────────────── */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .stat-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 20px 24px;
+    }
+
+    .stat-card .label {
+      font-size: 12px;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+
+    .stat-card .value {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #f1f5f9;
+    }
+
+    .stat-card .value.red    { color: #f87171; }
+    .stat-card .value.yellow { color: #fbbf24; }
+    .stat-card .value.blue   { color: #60a5fa; }
+
+    /* ── Charts row ──────────────────────────────────────────────────────── */
+    .charts-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .chart-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 20px 24px;
+    }
+
+    .chart-card h2 {
+      font-size: 13px;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 16px;
+    }
+
+    .chart-container {
+      position: relative;
+      height: 220px;
+    }
+
+    /* ── Alert feed ──────────────────────────────────────────────────────── */
+    .alert-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 20px 24px;
+    }
+
+    .alert-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .alert-card-header h2 {
+      font-size: 13px;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .alert-count {
+      font-size: 12px;
+      color: #64748b;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    thead th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 8px 12px;
+      border-bottom: 1px solid #334155;
+    }
+
+    tbody tr {
+      border-bottom: 1px solid #1e293b;
+      transition: background 0.15s;
+    }
+
+    tbody tr:hover { background: #263348; }
+
+    tbody td {
+      padding: 10px 12px;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+
+    /* Action badges */
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .badge.logged  { background: #1e3a2a; color: #4ade80; }
+    .badge.blocked { background: #3b1a1a; color: #f87171; }
+    .badge.flagged { background: #1e2a3a; color: #60a5fa; }
+
+    /* Type badges */
+    .type-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .type-badge.sqli-ep { background: #312e0a; color: #fbbf24; }
+    .type-badge.ml      { background: #1e2a3a; color: #60a5fa; }
+
+    /* Empty state */
+    .empty-state {
+      text-align: center;
+      color: #475569;
+      padding: 40px 0;
+      font-size: 13px;
+    }
+
+  </style>
+</head>
+
+<body>
+
+  <!-- ── Header ────────────────────────────────────────────────────────────── -->
+  <header>
+    <div class="header-left">
+      <img src="/static/waf_logo.png" alt="WAF Logo" />
+      <h1>WAF Admin Dashboard</h1>
+    </div>
+    <div class="header-right">
+      <span class="updated-at">Last updated: <span id="updated-at">–</span></span>
+      <div class="mode-section">
+        <div class="mode-badge logging" id="mode-badge">
+          <span class="mode-dot"></span>
+          <span id="mode-text">LOGGING</span>
+        </div>
+        <button class="btn-toggle" id="btn-toggle" onclick="onToggleClick()">
+          Switch to Blocking
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── Main content ──────────────────────────────────────────────────────── -->
+  <main>
+
+    <!-- Stat cards -->
+    <div class="stat-grid">
+      <div class="stat-card">
+        <div class="label">Total Alerts</div>
+        <div class="value red" id="stat-alerts">–</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Requests Blocked</div>
+        <div class="value yellow" id="stat-blocked">–</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">ML Flags</div>
+        <div class="value blue" id="stat-ml">–</div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="charts-row">
+      <div class="chart-card">
+        <h2>Attack Type Breakdown</h2>
+        <div class="chart-container">
+          <canvas id="chart-attack-types"></canvas>
+        </div>
+      </div>
+      <div class="chart-card">
+        <h2>Top Attacked Endpoints</h2>
+        <div class="chart-container">
+          <canvas id="chart-top-endpoints"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Alert feed -->
+    <div class="alert-card">
+      <div class="alert-card-header">
+        <h2>Recent Alerts</h2>
+        <span class="alert-count" id="alert-count"></span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Type</th>
+            <th>Endpoint</th>
+            <th>Score</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="alert-tbody">
+          <tr><td colspan="5" class="empty-state">Loading alerts...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+  </main>
+
+  <script>
+    // ── Chart instances ──────────────────────────────────────────────────────
+    let attackChart   = null;
+    let endpointChart = null;
+
+    const CHART_COLORS = [
+      "#f87171", "#fbbf24", "#60a5fa", "#34d399", "#a78bfa", "#fb923c"
+    ];
+
+    // ── Fetch data from Flask and update all sections ────────────────────────
+    async function fetchData() {
+      try {
+        const res  = await fetch("/api/data");
+        const data = await res.json();
+
+        updateMode(data.waf_mode);
+        updateStats(data.stats);
+        updateAttackChart(data.attack_types);
+        updateEndpointChart(data.top_endpoints);
+        updateAlertFeed(data.alerts);
+        document.getElementById("updated-at").textContent = new Date().toLocaleTimeString();
+
+      } catch (e) {
+        console.error("Failed to fetch dashboard data:", e);
+      }
+    }
+
+    // ── Update WAF mode badge and toggle button ──────────────────────────────
+    function updateMode(mode) {
+      const badge  = document.getElementById("mode-badge");
+      const text   = document.getElementById("mode-text");
+      const btn    = document.getElementById("btn-toggle");
+
+      badge.className = "mode-badge " + mode;
+      text.textContent = mode.toUpperCase();
+
+      if (mode === "logging") {
+        btn.textContent = "Switch to Blocking";
+      } else {
+        btn.textContent = "Switch to Logging";
+      }
+
+      // Store current mode for the toggle handler
+      badge.dataset.current = mode;
+    }
+
+    // ── Update stat cards ────────────────────────────────────────────────────
+    function updateStats(stats) {
+      document.getElementById("stat-alerts").textContent  = stats.total_alerts;
+      document.getElementById("stat-blocked").textContent = stats.blocked;
+      document.getElementById("stat-ml").textContent      = stats.ml_flags;
+    }
+
+    // ── Update attack type doughnut chart ────────────────────────────────────
+    function updateAttackChart(attackTypes) {
+      const labels = Object.keys(attackTypes);
+      const values = Object.values(attackTypes);
+
+      if (attackChart) {
+        attackChart.data.labels         = labels;
+        attackChart.data.datasets[0].data = values;
+        attackChart.update();
+        return;
+      }
+
+      const ctx = document.getElementById("chart-attack-types").getContext("2d");
+      attackChart = new Chart(ctx, {
+        type: "doughnut",
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: CHART_COLORS,
+            borderColor: "#0f172a",
+            borderWidth: 3,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: "right",
+              labels: { color: "#94a3b8", font: { size: 12 }, padding: 16 }
+            }
+          }
+        }
+      });
+    }
+
+    // ── Update top endpoints horizontal bar chart ────────────────────────────
+    function updateEndpointChart(topEndpoints) {
+      const labels = topEndpoints.map(e => e.endpoint);
+      const values = topEndpoints.map(e => e.count);
+
+      if (endpointChart) {
+        endpointChart.data.labels           = labels;
+        endpointChart.data.datasets[0].data = values;
+        endpointChart.update();
+        return;
+      }
+
+      const ctx = document.getElementById("chart-top-endpoints").getContext("2d");
+      endpointChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [{
+            label: "Alerts",
+            data: values,
+            backgroundColor: "#3b82f6",
+            borderRadius: 4,
+          }]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            x: {
+              ticks: { color: "#64748b", font: { size: 11 } },
+              grid:  { color: "#1e293b" }
+            },
+            y: {
+              ticks: {
+                color: "#94a3b8",
+                font:  { size: 11 },
+                callback: function(val, index) {
+                  const label = this.getLabelForValue(val);
+                  return label.length > 30 ? label.slice(0, 30) + "…" : label;
+                }
+              },
+              grid: { display: false }
+            }
+          }
+        }
+      });
+    }
+
+    // ── Update alert feed table ──────────────────────────────────────────────
+    function updateAlertFeed(alerts) {
+      const tbody = document.getElementById("alert-tbody");
+      const count = document.getElementById("alert-count");
+
+      count.textContent = alerts.length + " alerts shown";
+
+      if (alerts.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-state">No alerts yet — WAF is quiet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = alerts.map(a => {
+        const typeClass   = a.type === "ML" ? "ml" : "sqli-ep";
+        const actionClass = a.action.toLowerCase();
+        return `
+          <tr>
+            <td>${a.time}</td>
+            <td><span class="type-badge ${typeClass}">${a.type}</span></td>
+            <td>${a.endpoint}</td>
+            <td>${a.score}</td>
+            <td><span class="badge ${actionClass}">${a.action}</span></td>
+          </tr>`;
+      }).join("");
+    }
+
+    // ── Toggle button handler ─────────────────────────────────────────────────
+    function onToggleClick() {
+      const badge       = document.getElementById("mode-badge");
+      const currentMode = badge.dataset.current || "logging";
+      const newMode     = currentMode === "logging" ? "blocking" : "logging";
+      setMode(newMode);
+    }
+
+    async function setMode(newMode) {
+      try {
+        await fetch("/api/mode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: newMode }),
+        });
+        fetchData();  // refresh immediately after toggle
+      } catch (e) {
+        console.error("Failed to set WAF mode:", e);
+      }
+    }
+
+    // ── Auto-refresh every 10 seconds ────────────────────────────────────────
+    fetchData();
+    setInterval(fetchData, 10000);
+  </script>
+
+</body>
+</html>
